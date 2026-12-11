@@ -569,19 +569,58 @@
     const read = customVisibilityReader(list);
     return list.map(n => ({...n, ...read(n.id)}));
   }
+  let selectionIds = [];
   function reportInspection(requestId) {
-    const node = selected ? inspect(selected) : null;
-    send('inspection', {node, requestId});
+    const ids = selectionIds.includes(selected) ? selectionIds : selected == null ? [] : [selected];
+    const nodes = ids.map(inspect).filter(Boolean);
+    const node = nodes.find(n => n.id === selected) || null;
+    send('inspection', {node, id:selected, ids, nodes, requestId});
     if (!node) selected = null;
   }
-  function choose(x, y) {
+  function writeTransform(id, changes, batch = false) {
+    if (adapter) adapter.transform(id, changes, batch);
+    else transformDom(domIndex.get(id), changes);
+  }
+  function transformSelection(entries) {
+    const prepared = entries.map(({id, ...changes}) => {
+      const node = inspect(id);
+      if (!node || !groups.every(key => validVector(node[key]))) throw Error('选区中有对象无法编辑局部变换');
+      const keys = Object.keys(changes);
+      if (!keys.length || !keys.every(key => groups.includes(key) && validVector(changes[key]))) throw Error('变换参数无效');
+      return {id, changes, before:Object.fromEntries(keys.map(key => [key, node[key].slice()]))};
+    });
+    const applied = [];
+    try {
+      for (const item of prepared) {
+        applied.push(item);
+        writeTransform(item.id, item.changes, true);
+        const result = inspect(item.id);
+        const differs = (a,b) => a.some((v,i) => Math.abs(v-b[i])>1e-6);
+        if (!result || Object.keys(item.changes).some(key => !validVector(result[key]) ||
+            differs(item.changes[key],item.before[key]) && !differs(result[key],item.before[key]))) {
+          throw Error('选区中的对象未接受变换');
+        }
+      }
+    } catch (error) {
+      for (const item of applied.reverse()) {
+        try { writeTransform(item.id, item.before, true); } catch { /* Continue restoring other objects. */ }
+      }
+      throw error;
+    } finally { adapter?.redraw?.(); }
+  }
+  function notifyPick(id, event, world = false) {
+    if (typeof id === 'string') selected = id;
+    else if (!world || id !== null) return;
+    send('selected', {id, world, ctrlKey:!!event.ctrlKey, metaKey:!!event.metaKey, shiftKey:!!event.shiftKey});
+  }
+  function choose(x, y, event) {
     let id;
     if (adapter) id = adapter.pick(x, y);
     else {
       const el = document.elementFromPoint(x, y);
       if (el && document.body?.contains(el)) id = idFor(el);
     }
-    if (typeof id === 'string') { selected = id; send('selected', {id}); }
+    notifyPick(id, event);
   }
   const inputEvents = ['pointerdown', 'pointerup', 'pointermove', 'pointercancel', 'pointerover', 'pointerout', 'pointerenter', 'pointerleave',
     'mousedown', 'mouseup', 'mousemove', 'mouseover', 'mouseout', 'mouseenter', 'mouseleave', 'click', 'dblclick', 'auxclick', 'contextmenu',
@@ -633,10 +672,10 @@
       event.stopImmediatePropagation();
       if (event.cancelable) event.preventDefault();
       if (picking && event.isTrusted) {
-        if (event.type === 'pointerdown' && event.isPrimary && event.button === 0) choose(event.clientX, event.clientY);
+        if (event.type === 'pointerdown' && event.isPrimary && event.button === 0) choose(event.clientX, event.clientY, event);
         else if (!window.PointerEvent && (event.type === 'mousedown' || event.type === 'touchstart')) {
           const point = event.changedTouches?.[0] || event;
-          choose(point.clientX, point.clientY);
+          choose(point.clientX, point.clientY, event);
         }
       }
       if (event.type === 'click') swallowClick = false;
@@ -714,6 +753,10 @@
         }
         case 'worldCamera':
           if (adapterName !== 'cocos') throw Error('当前试玩未提供世界相机');
+          if (p.action === 'pick') {
+            if (paused) notifyPick(adapter.worldCommand(p), p, true);
+            break;
+          }
           adapter.worldCommand(p);
           if (selected) reportInspection();
           break;
@@ -767,6 +810,10 @@
           if (typeof p.picking === 'boolean') picking = p.picking;
           if (typeof p.paused === 'boolean') setPaused(p.paused);
           send('mode', {paused, picking, frame, elapsedMs: elapsed()});
+          if (paused && p.openWorld && adapterName === 'cocos') {
+            adapter.worldCommand({action:'open', optional:true});
+            if (selected) reportInspection();
+          }
           publishMetrics();
           break;
         case 'tree':
@@ -802,21 +849,25 @@
           break;
         }
         case 'inspect':
+          if (Array.isArray(p.ids)) selectionIds = p.ids;
           selected = p.id; reportInspection(p.requestId);
           break;
         case 'transform': {
+          if (Array.isArray(p.entries)) {
+            transformSelection(p.entries);
+            selectionIds = p.ids || p.entries.map(item => item.id);
+            selected = p.id; reportInspection(p.requestId); break;
+          }
           if (!groups.some(key => key in p) || groups.some(key => key in p && !validVector(p[key]))) throw Error('变换参数须为三个有限数值');
           if (!inspect(p.id)) throw Error('找不到要修改的对象');
-          if (adapter) {
-            const changes = Object.fromEntries(groups.filter(key => key in p).map(key => [key, p[key]]));
-            adapter.transform(p.id, changes);
-            if (adapterName === 'custom') adapter.redraw?.();
-          } else transformDom(domIndex.get(p.id), p);
+          const changes = Object.fromEntries(groups.filter(key => key in p).map(key => [key, p[key]]));
+          writeTransform(p.id, changes);
+          if (adapterName === 'custom') adapter.redraw?.();
           selected = p.id; reportInspection(p.requestId);
           break;
         }
         case 'clearSelection':
-          selected = null; reportInspection(p.requestId);
+          selectionIds = []; selected = null; reportInspection(p.requestId);
           break;
       }
     } catch (error) { send('error', {message: clip(error.message, 400), requestId: p.requestId}); }

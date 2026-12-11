@@ -17,8 +17,9 @@ window.createReviewWorldControls = function ({post, toggle, select, selectedId})
     if (!raf) raf = requestAnimationFrame(flush);
   }
   function stopDrag() {
-    if (drag && overlay.hasPointerCapture(drag.id)) overlay.releasePointerCapture(drag.id);
+    const id = drag?.id;
     drag = null;
+    if (id != null && overlay.hasPointerCapture(id)) overlay.releasePointerCapture(id);
   }
   function update(state) {
     active = !!state.active;
@@ -52,27 +53,46 @@ window.createReviewWorldControls = function ({post, toggle, select, selectedId})
     for (const b of modes) b.setAttribute('aria-pressed', String(b === button));
   };
   overlay.onpointerdown = e => {
-    if (!active || drag || !e.isPrimary) return;
+    if (!active || drag || !e.isPrimary || ![0,1,2].includes(e.button)) return;
     e.preventDefault();
-    drag = {id:e.pointerId, x:e.clientX, y:e.clientY, action:e.shiftKey || e.button === 1 || e.button === 2 ? 'pan' : nav};
+    drag = {id:e.pointerId, x:e.clientX, y:e.clientY, moved:false, button:e.button,
+      threshold:e.pointerType === 'touch' ? 8 : 4,
+      action:e.shiftKey || e.button !== 0 ? 'pan' : nav};
     overlay.setPointerCapture(e.pointerId);
   };
-  overlay.onpointermove = e => {
+  function move(e) {
     if (drag?.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < drag.threshold) return;
+    drag.moved = true;
     const h = Math.max(1, overlay.clientHeight);
-    queue(drag.action, (e.clientX - drag.x)/h, (e.clientY - drag.y)/h);
+    if (dx || dy) queue(drag.action, dx/h, dy/h);
     drag.x = e.clientX; drag.y = e.clientY;
+  }
+  overlay.onpointermove = move;
+  overlay.onpointerup = e => {
+    if (drag?.id !== e.pointerId) return;
+    move(e);
+    const click = !drag.moved && drag.button === 0;
+    stopDrag(); flush();
+    if (click) {
+      const rect = overlay.getBoundingClientRect();
+      const u = (e.clientX - rect.left)/rect.width, v = (e.clientY - rect.top)/rect.height;
+      if (u >= 0 && u <= 1 && v >= 0 && v <= 1) send('pick', {u, v, ctrlKey:e.ctrlKey, metaKey:e.metaKey, shiftKey:e.shiftKey});
+    }
   };
-  overlay.onpointerup = overlay.onpointercancel = overlay.onlostpointercapture = () => { stopDrag(); flush(); };
+  overlay.onpointercancel = overlay.onlostpointercapture = e => {
+    if (drag?.id === e.pointerId) { stopDrag(); flush(); }
+  };
   overlay.oncontextmenu = e => e.preventDefault();
   overlay.addEventListener('wheel', e => {
     e.preventDefault();
     queue('zoom', 0, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? overlay.clientHeight : 1) * 0.0015);
   }, {passive:false});
-  return {update, sync(enabled, busy, picking) {
+  return {update, sync(enabled, busy) {
     $('world-toggle').disabled = !enabled || busy;
     $('world-toggle').title = enabled ? '切换独立观察视角' : '需要 Cocos 3D 场景';
-    overlay.style.pointerEvents = picking || busy ? 'none' : '';
+    overlay.style.pointerEvents = busy ? 'none' : '';
     $('world-focus').disabled = !selectedId() || busy;
     $('edit-main-camera').disabled = busy;
   }};

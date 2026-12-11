@@ -241,7 +241,13 @@
 
     function worldCommand(p) {
         if (!paused || !world) throw Error('请先暂停试玩');
-        if (p.action === 'open') world.open();
+        if (p.action === 'pick') {
+            if (!world.observer || !Number.isFinite(p.u) || !Number.isFinite(p.v)) return;
+            return pick(p.u * innerWidth, p.v * innerHeight);
+        }
+        if (p.action === 'open') {
+            if (!world.open(p.optional)) return;
+        }
         else if (p.action === 'close') world.close();
         else world.navigate(p.action, p.dx || 0, p.dy || 0, p.id && lookup(p.id));
         try { redraw(p.action === 'open'); }
@@ -256,7 +262,7 @@
         redraw();
     }
 
-    function transform(id, changes) {
+    function transform(id, changes, deferRedraw = false) {
         const node = lookup(id);
         if (!node || !changes || typeof changes !== 'object') return null;
         const setters = { position: 'setPosition', rotation: 'setRotationFromEuler', scale: 'setScale' };
@@ -264,6 +270,7 @@
         if (entries.some(([, v]) => !Array.isArray(v) || v.length !== 3 ||
             ![v[0], v[1], v[2]].every(Number.isFinite))) return null;
         for (const [key, value] of entries) node[setters[key]](...value);
+        if (deferRedraw) return;
         redraw();
         return inspect(id);
     }
@@ -277,6 +284,18 @@
         const parts = model.subModels || [];
         if (!parts.length || parts.some(part => !part.subMesh?.geometricInfo?.indices?.length)) return broad;
         return intersect.rayModel(ray, model, { mode: ERaycastMode?.CLOSEST ?? 1, distance: Infinity, doubleSided: true });
+    }
+
+    function uiPlaneHit(ui, ray, rayEnd) {
+        // UITransform.hitTest searches the game's cameras. A world-space UI quad
+        // seen from the observer needs the observer ray in the quad's local space.
+        const start = ui.convertToNodeSpaceAR(ray.o), end = ui.convertToNodeSpaceAR(rayEnd);
+        const dz = end.z - start.z;
+        if (Math.abs(dz) < 1e-8) return 0;
+        const d = -start.z / dz;
+        const x = start.x + d * (end.x - start.x) + ui.anchorPoint.x * ui.width;
+        const y = start.y + d * (end.y - start.y) + ui.anchorPoint.y * ui.height;
+        return x >= 0 && x <= ui.width && y >= 0 && y <= ui.height ? d : 0;
     }
 
     function pick(x, y) {
@@ -294,24 +313,30 @@
             const r = camera.rect;
             if (u < r.x || u > r.x + r.width || v < r.y || v > r.y + r.height) continue;
             const point = new window.cc.Vec2(u * camera.camera.width, v * camera.camera.height);
+            const ray = camera.screenPointToRay(point.x, point.y);
+            const {Vec3} = window.cc, hit = new Vec3();
+            const rayEnd = world?.observer ? Vec3.add(new Vec3(), ray.o, ray.d) : null;
+            let best = null, distance = Infinity;
+            function consider(node, d) {
+                if (!(d > 0 && d < distance)) return;
+                Vec3.scaleAndAdd(hit, ray.o, ray.d, d);
+                const depth = camera.worldToScreen(hit).z;
+                if (depth >= 0 && depth <= 1) { distance = d; best = node; }
+            }
             // Sibling draw order is forward depth-first, hit-test topmost painted UI first.
             for (let i = active.length - 1; i >= 0; i--) {
                 const node = active[i], props = node._uiProps, renderer = props?.uiComp;
                 if (!visibleTo(node, camera) || !renderer?.enabledInHierarchy || props.opacity === 0 ||
                     renderer.color?.a === 0 || renderer.string === '' || renderer.spriteFrame === null) continue;
-                if (node.getComponent('cc.UITransform')?.hitTest(point, camera.camera.systemWindowId)) return node.uuid;
+                const ui = node.getComponent('cc.UITransform');
+                if (!ui) continue;
+                if (rayEnd) consider(node, uiPlaneHit(ui, ray, rayEnd));
+                else if (ui.hitTest(point, camera.camera.systemWindowId)) return node.uuid;
             }
-            const ray = camera.screenPointToRay(point.x, point.y);
-            let best = null, distance = Infinity;
             for (const model of scene.renderScene?.models || []) {
                 const node = model.node;
                 if (!node?.activeInHierarchy || !model.enabled || !model.worldBounds || !visibleTo(node, camera)) continue;
-                const d = modelHit(ray, model);
-                if (!(d > 0 && d < distance)) continue;
-                const hit = new window.cc.Vec3();
-                window.cc.Vec3.scaleAndAdd(hit, ray.o, ray.d, d);
-                const depth = camera.worldToScreen(hit).z;
-                if (depth >= 0 && depth <= 1) { distance = d; best = node; }
+                consider(node, modelHit(ray, model));
             }
             if (best) return best.uuid;
         }

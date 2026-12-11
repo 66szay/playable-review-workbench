@@ -22,27 +22,31 @@
         <i id="status-dot"></i>
         <span id="status-label" role="status">准备就绪</span>
       </div>
-      <div class="header-actions">
-        <button id="import-button" type="button" title="打开本机的单文件试玩或含单文件试玩的 ZIP">导入 HTML / ZIP</button>
-        <input id="file-input" type="file" accept=".html,.htm,.zip,text/html,application/zip" hidden="" />
-        <button id="export-button" class="accent" type="button" title="导出审阅记录中选中的会话">
-          导出审阅 JSON
-          <span aria-hidden="true">↓</span>
-        </button>
-      </div>
-    </header>
-    <main>
       <nav class="work-tabs" aria-label="工作区">
         <button data-work="review" aria-pressed="true">对象审阅</button>
         <button data-work="materials" aria-pressed="false">材质调节台</button>
         <button type="button" data-work="assets" aria-pressed="false">换皮资产</button>
-        <button type="button" id="export-game" class="accent-quiet">导出当前试玩 HTML</button>
       </nav>
+      <div class="header-actions">
+        <button id="import-button" type="button" title="打开本机的单文件试玩或含单文件试玩的 ZIP">导入 HTML / ZIP</button>
+        <input id="file-input" type="file" accept=".html,.htm,.zip,text/html,application/zip" hidden="" />
+        <button type="button" id="export-game" class="accent-quiet" aria-label="导出当前试玩 HTML">导出<span class="export-current">当前</span>试玩 HTML</button>
+        <button id="export-button" class="accent" type="button" title="导出审阅记录中选中的会话">
+          导出审阅 JSON
+          <span aria-hidden="true">↓</span>
+        </button>
+        <button id="skill-guide-button" type="button" aria-haspopup="dialog" aria-controls="skill-guide">使用指南</button>
+      </div>
+    </header>
+    <main>
       <section class="workspace" aria-label="试玩工作区">
-        <aside class="panel hierarchy">
+        <aside class="panel hierarchy" id="hierarchy-panel">
           <div class="panel-title">
             <h2>对象层级</h2>
-            <button id="refresh-tree" class="text-button" type="button">刷新</button>
+            <div class="tree-actions">
+              <button id="multi-select" type="button" aria-pressed="false" title="连续点选可增减选中对象">多选</button>
+              <button id="refresh-tree" class="text-button" type="button">刷新</button>
+            </div>
           </div>
           <label class="search">
             <span class="search-icon" aria-hidden="true"></span>
@@ -61,7 +65,8 @@
           <div id="type-legend" aria-label="对象图标图例"></div>
           <div id="tree-list" class="tree-list" aria-label="对象列表"></div>
         </aside>
-        <section class="panel stage">
+        <div class="splitter" data-split="first" role="separator" tabindex="0"></div>
+        <section class="panel stage" id="stage-panel">
           <div class="panel-title stage-title">
             <div class="file-heading">
               <span class="file-glyph" aria-hidden="true"></span>
@@ -129,7 +134,7 @@
           </div>
           <div id="stage-well" class="stage-well">
             <div id="world-tools" role="toolbar" aria-label="编辑器相机导航" hidden="">
-              <button type="button" data-nav="orbit" aria-pressed="true" title="拖动视口环绕观察">环绕</button>
+              <button type="button" data-nav="orbit" aria-pressed="true" title="拖动视口环绕观察，单击选中，Ctrl/⌘ 单击增减对象">环绕</button>
               <button type="button" data-nav="pan" aria-pressed="false" title="拖动视口平移，也可按住 Shift 拖动">
                 平移
               </button>
@@ -140,12 +145,12 @@
             </div>
             <div id="stage-empty" class="empty-state">
               <strong>导入试玩开始审阅</strong>
-              <p>选择单文件 HTML，或包含单文件试玩的 ZIP。</p>
+              <p>将单文件 HTML 或 ZIP 拖到工作区，或选择本地文件。</p>
               <button id="stage-import" type="button" class="accent-quiet">选择本地文件</button>
             </div>
             <div id="frame-wrap" hidden="">
               <div id="selection-box" hidden=""><span id="selection-label"></span></div>
-              <canvas id="world-overlay" aria-label="编辑器相机视口，拖动环绕或平移，滚轮缩放" hidden=""></canvas>
+              <canvas id="world-overlay" aria-label="编辑器相机视口，单击选中对象，Ctrl/⌘ 单击增减对象，拖动环绕或平移，滚轮缩放" hidden=""></canvas>
               <canvas id="brush-layer" aria-label="试玩画笔图层" hidden=""></canvas>
             </div>
             <div id="main-preview" hidden="">
@@ -183,7 +188,8 @@
             </div>
           </div>
         </section>
-        <aside class="panel inspector">
+        <div class="splitter" data-split="second" role="separator" tabindex="0"></div>
+        <aside class="panel inspector" id="inspector-panel">
           <div id="review-pane">
             <div class="panel-title">
               <h2>对象检查器</h2>
@@ -191,8 +197,8 @@
             </div>
             <div id="inspect-empty" class="empty-state">
               <span class="object-symbol" aria-hidden="true">◇</span>
-              <strong>选择一个对象</strong>
-              <p>在层级列表中选择，或点击「点选对象」后点选画面。</p>
+              <strong>选择对象</strong>
+              <p>点击层级或暂停后的编辑器画面可选中对象。Ctrl/⌘ 点选可增减，Shift 可在层级中连续选择。</p>
             </div>
             <div id="inspect-content" hidden="">
               <div class="inspection-body">
@@ -350,11 +356,18 @@
           </section>
         </aside>
       </section>
-      <section class="panel journal">
+      <div class="splitter" data-split="journal" role="separator" tabindex="0"></div>
+      <section class="panel journal" id="journal-panel">
         <div class="journal-heading">
           <div class="journal-title">
             <h2>审阅记录</h2>
             <span id="record-count" class="count">0</span>
+          </div>
+          <div class="journal-tabs" aria-label="筛选记录">
+            <button type="button" data-filter="review" aria-pressed="true">批注与变更</button>
+            <button type="button" data-filter="events" aria-pressed="false">运行事件</button>
+            <button type="button" data-filter="performance" aria-pressed="false">性能采样</button>
+            <span id="save-state" role="status">本地草稿</span>
           </div>
           <div class="journal-tools">
             <label>
@@ -364,16 +377,34 @@
             <button id="copy-summary" type="button">复制 AI 摘要</button>
           </div>
         </div>
-        <div class="journal-tabs" aria-label="筛选记录">
-          <button type="button" data-filter="review" aria-pressed="true">批注与变更</button>
-          <button type="button" data-filter="events" aria-pressed="false">运行事件</button>
-          <button type="button" data-filter="performance" aria-pressed="false">性能采样</button>
-          <span id="save-state" role="status">本地草稿</span>
-        </div>
         <div id="journal-rows"></div>
       </section>
     </main>
     <div id="toast" role="status" hidden=""></div>
+    <dialog id="skill-guide" aria-labelledby="skill-guide-title">
+      <header>
+        <h2 id="skill-guide-title">工作台使用指南</h2>
+        <form method="dialog"><button type="submit" autofocus>关闭</button></form>
+      </header>
+      <section>
+        <h3>第一次审阅试玩</h3>
+        <p>从「导入 HTML / ZIP」打开单文件试玩。运行到目标画面，点「暂停」，选中对象或用画笔圈出位置。写下问题，点「记录批注」，再点「导出审阅 JSON」。</p>
+      </section>
+      <section>
+        <h3>练习调整参数</h3>
+        <p><a download="supply.html" href="data:text/html;base64,{{PRACTICE_HTML}}">下载补给练习试玩</a>，关闭指南后导入。在「换皮资产 → 游戏参数」把「每次领取」从 2 改为 5，点「导出当前试玩 HTML」。独立打开导出的文件，第一次点「领取补给」应得到 5。</p>
+      </section>
+      <section>
+        <h3>交给 Agent 操作</h3>
+        <p>下载需要的技能 ZIP，将里面的同名文件夹解压到 <code>~/.codex/skills/</code>。在新的 Codex 聊天中附上试玩或项目路径，使用下面的指令。</p>
+        <dl>
+          <dt><a download="playable-review-workbench.zip" href="data:application/zip;base64,{{WORKBENCH_SKILL_ZIP}}">下载工作台使用技能</a></dt>
+          <dd>用 <code>$playable-review-workbench</code> 检查这个试玩的竖屏首屏，导出带对象批注的审阅 JSON。</dd>
+          <dt><a download="playable-parameter-shell.zip" href="data:application/zip;base64,{{PARAMETER_SKILL_ZIP}}">下载参数壳注入与使用技能</a></dt>
+          <dd>用 <code>$playable-parameter-shell</code> 把每次领取的补给数量接入工作台，调成 5，导出后再领取一次验证。</dd>
+        </dl>
+      </section>
+    </dialog>
     <dialog id="media-view">
       <form method="dialog"><button aria-label="关闭预览">关闭</button></form>
       <div id="media-content"></div>

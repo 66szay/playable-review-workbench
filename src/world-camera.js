@@ -38,9 +38,10 @@ window.createReviewWorldCamera = function (publish, projectPoint) {
     node.destroy();
     publish({active:false});
   }
-  function open() {
-    if (observer) return;
+  function open(optional = false) {
+    if (observer) return true;
     main = projectCamera();
+    if (!main && optional) return false;
     if (!main) throw Error('当前场景没有启用的世界相机');
     const node = new cc.Node('审阅台编辑器相机');
     try {
@@ -55,6 +56,7 @@ window.createReviewWorldCamera = function (publish, projectPoint) {
       observer.far = Math.max(main.far, 1000);
       observer.camera.enabled = false;
       reset();
+      return true;
     } catch (error) {
       if (observer) close();
       else { node.removeFromParent(); node.destroy(); }

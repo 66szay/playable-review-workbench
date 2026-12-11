@@ -122,6 +122,26 @@ window.reviewSource = (() => {
     }
   }
 
+  // Native file drags can enter the sandbox before ever crossing the host page.
+  function receivePreviewDrops(session) {
+    const {port1, port2} = new MessageChannel();
+    const send = port1.postMessage.bind(port1);
+    parent.postMessage({channel:'playable-review-v1', session, type:'fileDropPort'}, '*', [port2]);
+    for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) {
+      window.addEventListener(type, event => {
+        if (!event.isTrusted || !event.dataTransfer?.types.includes('Files')) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (type === 'dragenter' || type === 'dragover') {
+          event.dataTransfer.dropEffect = 'copy';
+          if (type === 'dragenter') send({type:'enter'});
+        } else if (type === 'drop') {
+          send({type:'drop', files:Array.from(event.dataTransfer.files)});
+        } else if (!event.relatedTarget) send({type:'leave'});
+      }, true);
+    }
+  }
+
   function prepare(html, session, runtime) {
     html = localizeParamReports(html);
     // Our single-file Cocos packer resolves its embedded resource map against a
@@ -129,7 +149,7 @@ window.reviewSource = (() => {
     if (html.includes('function localURL(input)') && html.includes('const manifest =')) {
       html = html.replace(manifestBase, withBase);
     }
-    const code = '(' + sessionStorageFallback.toString() + ')();\nwindow.__reviewSession=' +
+    const code = '(' + receivePreviewDrops.toString() + ')(' + JSON.stringify(session) + ');\n(' + sessionStorageFallback.toString() + ')();\nwindow.__reviewSession=' +
       JSON.stringify(session) + ';\n' + runtime;
     const policy = "default-src data: blob:; script-src 'unsafe-inline' 'unsafe-eval' blob: data:; " +
       "style-src 'unsafe-inline' blob: data:; connect-src blob: data:; form-action 'none'";
