@@ -2,6 +2,17 @@
 
 用浏览器打开一个 HTML 文件，就能在本机试玩、暂停画面、标记问题，并导出带对象位置和性能数据的审阅记录。工作台也可以调整试玩声明的游戏参数、修改材质、替换内嵌素材，另存一份修改后的试玩。
 
+## Agent 技能
+
+| 想做什么 | 下载 | 在 Codex 中使用 |
+| --- | --- | --- |
+| 审阅已有试玩，选中对象并导出批注 | [工作台使用技能 ZIP](https://raw.githubusercontent.com/66szay/playable-review-workbench/main/distribution/skills/playable-review-workbench.zip) | 用 `$playable-review-workbench` 检查我附上的试玩，给被遮挡的按钮加批注，并导出审阅 JSON。 |
+| 给 HTML 或 Cocos 试玩接入参数，调节后导出 | [参数壳注入与使用技能 ZIP](https://raw.githubusercontent.com/66szay/playable-review-workbench/main/distribution/skills/playable-parameter-shell.zip) | 用 `$playable-parameter-shell` 把每次领取的数量接入工作台，调成 5，导出试玩并验证。 |
+
+将 ZIP 中的同名文件夹放到 `~/.codex/skills/`，确认 `SKILL.md` 位于该文件夹的第一层。在新的 Codex 聊天中附上试玩或项目路径，即可使用上面的指令。[查看两项技能源码](src/skills)
+
+**用补给练习试一次。** 解压参数壳技能包，将其中的 `assets/supply.html` 导入工作台。首次点「领取补给」会得到 2。到「换皮资产 → 游戏参数」把「每次领取」改为 5，按 Tab 提交，再领一次会累计到 7。点「导出当前试玩 HTML」，独立打开新文件，首次领取应为 5。[查看练习源码](src/skills/playable-parameter-shell/assets/supply.html)
+
 ## 第一次使用
 
 1. 下载 `playable-workbench.html` 并保存到一个固定目录。如果拿到的是整个仓库的 ZIP，解压后使用 `distribution/playable-workbench.html`。[下载发行版](https://github.com/66szay/playable-review-workbench/releases/latest)

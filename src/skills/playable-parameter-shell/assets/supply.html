@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>补给站 · 参数壳示例</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #194a3e; background: #edf4ec; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
+    main { text-align: center; }
+    h1 { margin: 0; font-size: 1.25rem; }
+    output { display: block; margin: .1em 0 .3em; font-size: 4rem; font-weight: 700; }
+    button { padding: .7em 1.5em; font: inherit; color: white; background: #215947; border: 0; border-radius: .5em; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>已领取的补给</h1>
+    <output id="total" aria-live="polite">0</output>
+    <button type="button" id="collect">领取补给</button>
+  </main>
+  <script>
+    const reward = {
+      path: 'supply.perClaim', label: '每次领取', group: '补给站', type: 'integer',
+      default: 2, options: { min: 0, max: 20, step: 1 }, target: { injector: 'head-script' }
+    };
+
+    let perClaim = reward.default;
+    let total = 0;
+    function apply(values) {
+      if (!values || !Object.hasOwn(values, reward.path)) return;
+      const amount = values[reward.path];
+      if (!Number.isInteger(amount) || amount < reward.options.min || amount > reward.options.max) {
+        throw new RangeError('每次领取需要是 0 到 20 之间的整数');
+      }
+      perClaim = amount;
+    }
+    apply(window.__PC_PARAMS__?.values);
+    document.getElementById('collect').addEventListener('click', () => {
+      total += perClaim;
+      document.getElementById('total').value = String(total);
+    });
+
+    window.playableReviewParams = { apply };
+    const report = { version: 2, descriptors: [reward], values: { [reward.path]: perClaim } };
+    if (typeof window.__PARAMS_BRIDGE__ === 'function') window.__PARAMS_BRIDGE__(report);
+    else {
+      // Some same-origin HTML Shell hosts provide the bridge on the top window.
+      try { window.top.__PARAMS_BRIDGE__?.(report); } catch { /* Standalone game. */ }
+    }
+  </script>
+</body>
+</html>

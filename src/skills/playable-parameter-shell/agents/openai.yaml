@@ -1,0 +1,4 @@
+interface:
+  display_name: "试玩工作台 · 参数壳注入与使用"
+  short_description: "把真实玩法字段接入工作台，调节参数、复用方案并验证离线试玩"
+  default_prompt: "使用 $playable-parameter-shell 帮我把指定的玩法参数接入试玩工作台，保存一份调节后的 HTML，并验证它在单独打开时的表现。"
